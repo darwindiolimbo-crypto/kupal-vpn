@@ -780,6 +780,7 @@ private fun ConfigScreen(padding: PaddingValues) {
     var sniHost by rememberSaveable(profileId) { mutableStateOf(savedSsh.sniHost) }
     var udpGatewayPort by rememberSaveable(profileId) { mutableStateOf(savedSsh.udpGatewayPort.toString()) }
     var saveMessage by rememberSaveable(profileId) { mutableStateOf("") }
+    var pendingHostKeys by remember(profileId) { mutableStateOf(SshHostKeyRepository.pendingHostKeys(context)) }
     var jsonText by rememberSaveable(profileId) { mutableStateOf(LocalStore.readJson(context)) }
     var validation by rememberSaveable(profileId) { mutableStateOf("Configuration not validated") }
     val privateKeyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -795,6 +796,13 @@ private fun ConfigScreen(padding: PaddingValues) {
             } catch (error: Exception) {
                 saveMessage = error.message ?: "Could not import private key"
             }
+        }
+    }
+
+    LaunchedEffect(profileId) {
+        while (true) {
+            pendingHostKeys = SshHostKeyRepository.pendingHostKeys(context)
+            delay(1_000L)
         }
     }
 
@@ -818,6 +826,28 @@ private fun ConfigScreen(padding: PaddingValues) {
         }
 
         if (tunnelMode == TunnelModeStore.MODE_SSH) {
+            pendingHostKeys.forEach { pending ->
+                SectionCard("Verify new SSH host key") {
+                    Text("Host: ${pending.host}", color = Color.White, fontSize = 12.sp)
+                    Text("Fingerprint: ${pending.fingerprint}", color = Green, fontSize = 12.sp)
+                    Text(
+                        "Compare this SHA-256 fingerprint with your SSH provider or server administrator before trusting it. Do not approve an unexpected key.",
+                        color = Color(0xFFFFD27A),
+                        fontSize = 11.sp
+                    )
+                    Button(
+                        onClick = {
+                            if (SshHostKeyRepository.trustPending(context, pending.host)) {
+                                pendingHostKeys = SshHostKeyRepository.pendingHostKeys(context)
+                                saveMessage = "SSH host key pinned for ${pending.host}. Reconnect to continue."
+                            } else {
+                                saveMessage = "Could not save the SSH host key. Try again."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Trust verified host key") }
+                }
+            }
             SectionCard("SSH server") {
                 
                 OutlinedTextField(sshHost, { sshHost = it }, modifier = Modifier.fillMaxWidth(), label = { Text("SSH server / host") }, singleLine = true)
