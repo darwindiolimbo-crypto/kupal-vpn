@@ -21,8 +21,10 @@ class SshHostKeyRepository(context: Context) : HostKeyRepository {
         val incoming = Base64.encodeToString(key, Base64.NO_WRAP)
         val existing = preferences.getString(name, null)
         if (existing == null) {
-            preferences.edit().putString(name, incoming).apply()
-            return HostKeyRepository.OK
+            // Keep first-seen keys pending. StrictHostKeyChecking=yes will reject
+            // this connection until the user reviews and explicitly pins the key.
+            preferences.edit().putString(pendingPreferenceKey(host), incoming).apply()
+            return HostKeyRepository.NOT_INCLUDED
         }
         return if (existing == incoming) HostKeyRepository.OK else HostKeyRepository.CHANGED
     }
@@ -77,4 +79,44 @@ class SshHostKeyRepository(context: Context) : HostKeyRepository {
 
     override fun getHostKey(host: String?, type: String?): Array<HostKey> =
         getHostKey().filter { (host == null || it.host == host) && (type == null || it.type == type) }.toTypedArray()
+
+    companion object {
+        private const val PENDING_PREFIX = "pending_"
+
+        fun pendingHostKeys(context: Context): List<PendingSshHostKey> {
+            val preferences = context.applicationContext.getSharedPreferences("kupal_ssh_known_hosts", Context.MODE_PRIVATE)
+            return preferences.all.mapNotNull { (name, value) ->
+                if (!name.startsWith(PENDING_PREFIX) || value !is String) return@mapNotNull null
+                val host = runCatching {
+                    String(
+                        Base64.decode(name.removePrefix(PENDING_PREFIX), Base64.URL_SAFE or Base64.NO_WRAP),
+                        Charsets.UTF_8
+                    )
+                }.getOrNull() ?: return@mapNotNull null
+                val key = runCatching { Base64.decode(value, Base64.DEFAULT) }.getOrNull()
+                    ?: return@mapNotNull null
+                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key)
+                val fingerprint = "SHA256:" + java.util.Base64.getEncoder().withoutPadding().encodeToString(digest)
+                PendingSshHostKey(host, fingerprint)
+            }
+        }
+
+        fun trustPending(context: Context, host: String): Boolean {
+            val preferences = context.applicationContext.getSharedPreferences("kupal_ssh_known_hosts", Context.MODE_PRIVATE)
+            val pendingKey = pendingPreferenceKey(host)
+            val key = preferences.getString(pendingKey, null) ?: return false
+            return preferences.edit()
+                .putString(preferenceKeyFor(host), key)
+                .remove(pendingKey)
+                .commit()
+        }
+
+        private fun pendingPreferenceKey(host: String): String =
+            PENDING_PREFIX + Base64.encodeToString(host.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
+
+        private fun preferenceKeyFor(host: String): String =
+            "host_" + Base64.encodeToString(host.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
+    }
 }
+
+data class PendingSshHostKey(val host: String, val fingerprint: String)
