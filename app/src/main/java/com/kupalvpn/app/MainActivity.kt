@@ -1023,7 +1023,7 @@ private fun ConfigScreen(padding: PaddingValues) {
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("VLESS", "VMess", "Trojan", "Shadowsocks").forEach { item ->
                         if (manualProtocol == item) Button(onClick = {}, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 7.dp)) { Text(item, fontSize = 9.sp) }
-                        else OutlinedButton(onClick = { manualProtocol = item }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 7.dp)) { Text(item, fontSize = 9.sp) }
+                        else OutlinedButton(onClick = { manualProtocol = item; manualSecurity = if (item == "Shadowsocks") "none" else "tls" }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 7.dp)) { Text(item, fontSize = 9.sp) }
                     }
                 }
                 OutlinedTextField(manualHost, { manualHost = it }, Modifier.fillMaxWidth(), label = { Text("Server address / IP") }, singleLine = true)
@@ -1129,7 +1129,14 @@ private fun ConfigScreen(padding: PaddingValues) {
                         TunnelModeStore.saveMode(context, TunnelModeStore.MODE_XRAY)
                         tunnelMode = TunnelModeStore.MODE_XRAY
                         validation = "Valid ${manualProtocol} profile generated and saved."
-                        saveMessage = "${manualName.ifBlank { "Manual server" }} saved as the active Xray configuration."
+                        ProfileStore.profiles(context).firstOrNull { it.id == profileId }?.let { active ->
+    ProfileStore.update(context, active.copy(
+        name = manualName.trim().ifBlank { "${manualProtocol} server" },
+        protocol = manualProtocol,
+        server = "$host:$port"
+    ))
+}
+ saveMessage = "${manualName.ifBlank { "Manual server" }} saved as the active Xray configuration."
                     } catch (error: Exception) {
                         validation = error.message ?: "Could not build this server profile."
                     }
