@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -263,15 +265,26 @@ private fun KupalVpnApp(
 
 @Composable
 fun ScreenColumn(padding: PaddingValues, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        content = { content() }
-    )
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val horizontalPadding = when {
+        screenWidth < 360 -> 12.dp
+        screenWidth < 600 -> 16.dp
+        else -> 24.dp
+    }
+    Box(
+        modifier = Modifier.fillMaxSize().padding(padding),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = horizontalPadding, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (screenWidth < 360) 12.dp else 16.dp),
+            content = { content() }
+        )
+    }
 }
 
 @Composable
@@ -359,13 +372,17 @@ private fun HomeScreen(
             }
         }
 
+        val compactLayout = LocalConfiguration.current.screenWidthDp < 380
         Card(
-            modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(26.dp)),
+            modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(24.dp)),
             colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(26.dp)
+            shape = RoundedCornerShape(24.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+                modifier = Modifier.fillMaxWidth().padding(
+                    horizontal = if (compactLayout) 14.dp else 22.dp,
+                    vertical = if (compactLayout) 18.dp else 24.dp
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
@@ -380,7 +397,7 @@ private fun HomeScreen(
                     painter = painterResource(if (previewConnected) R.drawable.connected_status_button else R.drawable.disconnected_status_button),
                     contentDescription = if (previewConnected) "VPN connected. Tap to disconnect." else if (isConnecting) "VPN is connecting." else "VPN disconnected. Tap to connect.",
                     modifier = Modifier
-                        .size(112.dp)
+                        .size(if (compactLayout) 96.dp else 116.dp)
                         .clickable(enabled = previewConnected || (!isConnecting && vpnTimeMillis > 0L)) { onPreviewConnectionChange(!previewConnected) }
                 )
                 Text("VPN TIME  ${formatCountdown(vpnTimeMillis)}", color = if (vpnTimeMillis > 0L) Green else Color(0xFFFFD27A), fontWeight = FontWeight.SemiBold)
@@ -394,7 +411,7 @@ private fun HomeScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             MetricCard("DOWNLOAD", "Not measured", Modifier.weight(1f))
             MetricCard("UPLOAD", "Not measured", Modifier.weight(1f))
             MetricCard("LATENCY", "Not measured", Modifier.weight(1f))
@@ -534,7 +551,9 @@ private fun HomeScreen(
                                     listOf(item.protocol, item.carrier, item.country, if (item.host.isBlank()) "" else if (item.port > 0) "${item.host}:${item.port}" else item.host)
                                         .filter { it.isNotBlank() }.joinToString(" • "),
                                     color = Color.LightGray,
-                                    fontSize = 10.sp
+                                    fontSize = 10.sp,
+                                    maxLines = 2,
+                                    softWrap = true
                                 )
                             }
                             OutlinedButton(
@@ -743,19 +762,45 @@ private fun HomeBannerAd(adsController: AdsController) {
 
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier.border(1.dp, GlassBorder, RoundedCornerShape(16.dp)), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, fontSize = 10.sp, color = Color.LightGray)
-            Text(value, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    val compact = LocalConfiguration.current.screenWidthDp < 380
+    Card(
+        modifier = modifier
+            .heightIn(min = if (compact) 68.dp else 76.dp)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = if (compact) 7.dp else 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(label, fontSize = if (compact) 9.sp else 10.sp, color = Color.LightGray, maxLines = 1)
+            Text(
+                value,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (compact) 11.sp else 13.sp,
+                maxLines = 2,
+                softWrap = true,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 }
 
 @Composable
 fun SectionCard(title: String, content: @Composable () -> Unit) {
-    Card(modifier = Modifier.border(1.dp, GlassBorder, RoundedCornerShape(18.dp)), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+    val compact = LocalConfiguration.current.screenWidthDp < 380
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(18.dp)),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(if (compact) 13.dp else 17.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+        ) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = if (compact) 15.sp else 17.sp)
             content()
         }
     }
