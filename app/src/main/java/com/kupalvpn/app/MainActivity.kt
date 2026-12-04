@@ -395,9 +395,9 @@ private fun HomeScreen(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricCard("DOWNLOAD", "0 KB/s", Modifier.weight(1f))
-            MetricCard("UPLOAD", "0 KB/s", Modifier.weight(1f))
-            MetricCard("LATENCY", "-- ms", Modifier.weight(1f))
+            MetricCard("DOWNLOAD", "Not measured", Modifier.weight(1f))
+            MetricCard("UPLOAD", "Not measured", Modifier.weight(1f))
+            MetricCard("LATENCY", "Not measured", Modifier.weight(1f))
         }
 
         RewardAccessCard(
@@ -513,7 +513,7 @@ private fun HomeScreen(
             } else if (filteredServers.isEmpty()) {
                 Text("No matching servers.", color = Color.LightGray, fontSize = 11.sp)
             } else {
-                filteredServers.take(60).forEach { item ->
+                filteredServers.forEach { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable {
                             serverActionStatus = runCatching { ServerCatalogStore.useServer(context, item) }
@@ -557,7 +557,7 @@ private fun HomeScreen(
         val savedPayload = SshConfigStore.read(context).payload
         var selectedPayloadName by rememberSaveable {
             mutableStateOf(
-                payloadTemplates.firstOrNull { it.second == savedPayload }?.first
+                payloadTemplates.firstOrNull { it.payload == savedPayload }?.name
                     ?: mobivpnPayloads.firstOrNull { it.payloadTemplate == savedPayload }?.let { it.payloadName.ifBlank { it.name } }
                     ?: if (savedPayload == SshConfigStore.DEFAULT_PAYLOAD) "Default HTTP CONNECT" else "Custom payload"
             )
@@ -573,11 +573,12 @@ private fun HomeScreen(
                 Text(if (configListExpanded) "▲" else "▼", color = Green, fontSize = 12.sp)
             }
             if (configListExpanded) {
-            payloadTemplates.forEach { (name, template) ->
+            payloadTemplates.forEach { template ->
+                    val name = template.name
                     val selected = selectedPayloadName == name
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable {
-                            SshConfigStore.savePayload(context, template)
+                            applyPayloadTemplate(context, template.payload, template.mode)
                             selectedPayloadName = name
                             payloadActionStatus = "Selected config: $name"
                         },
@@ -585,7 +586,7 @@ private fun HomeScreen(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -605,7 +606,7 @@ private fun HomeScreen(
                 val selected = selectedPayloadName == name
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
-                        SshConfigStore.savePayload(context, item.payloadTemplate)
+                        applyPayloadTemplate(context, item.payloadTemplate, SshConfig.MODE_HTTP_PAYLOAD_DIRECT)
                         selectedPayloadName = name
                         payloadActionStatus = "Selected MobiVPN payload: $name"
                     },
@@ -613,7 +614,7 @@ private fun HomeScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -656,7 +657,7 @@ private fun HomeScreen(
             }
             OutlinedButton(
                 onClick = {
-                    SshConfigStore.savePayload(context, SshConfigStore.DEFAULT_PAYLOAD)
+                    applyPayloadTemplate(context, SshConfigStore.DEFAULT_PAYLOAD, SshConfig.MODE_HTTP_PAYLOAD_DIRECT)
                     selectedPayloadName = "Default HTTP CONNECT"
                     payloadActionStatus = "Built-in HTTP CONNECT config selected."
                 },
@@ -955,14 +956,39 @@ private fun ConfigScreen(padding: PaddingValues) {
     }
 }
 
-private fun loadRemotePayloadTemplates(context: android.content.Context): List<Pair<String, String>> {
+private data class RemotePayloadTemplate(val name: String, val payload: String, val mode: String)
+
+private fun loadRemotePayloadTemplates(context: android.content.Context): List<RemotePayloadTemplate> {
     val array = RemoteConfigStore.read(context).optJSONArray("payloadTemplates") ?: return emptyList()
+    val supportedModes = setOf(
+        SshConfig.MODE_DIRECT,
+        SshConfig.MODE_HTTP_PAYLOAD_DIRECT,
+        SshConfig.MODE_HTTP_PAYLOAD_PROXY,
+        SshConfig.MODE_TLS_PAYLOAD_DIRECT,
+        SshConfig.MODE_TLS_PAYLOAD_PROXY
+    )
     return (0 until array.length()).mapNotNull { index ->
         val item = array.optJSONObject(index) ?: return@mapNotNull null
-        val name = item.optString("name")
-        val payload = item.optString("payload")
-        if (name.isBlank() || payload.isBlank()) null else name to payload
+        val name = item.optString("name").trim()
+        val payload = item.optString("payload").trim()
+        val requestedMode = item.optString("mode", item.optString("connectionMode", "")).trim()
+        val mode = requestedMode.takeIf { it in supportedModes } ?: SshConfig.MODE_HTTP_PAYLOAD_DIRECT
+        if (name.isBlank() || payload.isBlank()) null else RemotePayloadTemplate(name, payload, mode)
     }
+}
+
+private fun applyPayloadTemplate(context: android.content.Context, payload: String, mode: String) {
+    val supportedModes = setOf(
+        SshConfig.MODE_DIRECT,
+        SshConfig.MODE_HTTP_PAYLOAD_DIRECT,
+        SshConfig.MODE_HTTP_PAYLOAD_PROXY,
+        SshConfig.MODE_TLS_PAYLOAD_DIRECT,
+        SshConfig.MODE_TLS_PAYLOAD_PROXY
+    )
+    val selectedMode = mode.takeIf { it in supportedModes } ?: SshConfig.MODE_HTTP_PAYLOAD_DIRECT
+    val current = SshConfigStore.read(context)
+    SshConfigStore.save(context, current.copy(mode = selectedMode, payload = payload))
+    TunnelModeStore.saveMode(context, TunnelModeStore.MODE_SSH)
 }
 
 @Composable
