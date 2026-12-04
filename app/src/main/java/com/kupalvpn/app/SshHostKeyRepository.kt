@@ -7,8 +7,8 @@ import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.UserInfo
 
 /**
- * Trust-on-first-use host-key store. A first key is pinned locally; a changed key is rejected.
- * This prevents silently accepting a replacement key after the first connection.
+ * SSH host-key pin store. New and legacy unverified keys remain pending until the
+ * user reviews the SHA-256 fingerprint; a changed pinned key is always rejected.
  */
 class SshHostKeyRepository(context: Context) : HostKeyRepository {
     private val preferences = context.applicationContext.getSharedPreferences("kupal_ssh_known_hosts", Context.MODE_PRIVATE)
@@ -21,12 +21,18 @@ class SshHostKeyRepository(context: Context) : HostKeyRepository {
         val incoming = Base64.encodeToString(key, Base64.NO_WRAP)
         val existing = preferences.getString(name, null)
         if (existing == null) {
-            // Keep first-seen keys pending. StrictHostKeyChecking=yes will reject
-            // this connection until the user reviews and explicitly pins the key.
+            // StrictHostKeyChecking=yes rejects this connection until the user
+            // reviews the presented fingerprint and explicitly pins the key.
             preferences.edit().putString(pendingPreferenceKey(host), incoming).apply()
             return HostKeyRepository.NOT_INCLUDED
         }
-        return if (existing == incoming) HostKeyRepository.OK else HostKeyRepository.CHANGED
+        if (existing != incoming) return HostKeyRepository.CHANGED
+        if (!preferences.getBoolean(verifiedPreferenceKey(host), false)) {
+            // Re-review keys that were silently trusted by older app versions.
+            preferences.edit().putString(pendingPreferenceKey(host), existing).apply()
+            return HostKeyRepository.NOT_INCLUDED
+        }
+        return HostKeyRepository.OK
     }
 
     override fun add(hostkey: HostKey, ui: UserInfo?) {
@@ -107,6 +113,7 @@ class SshHostKeyRepository(context: Context) : HostKeyRepository {
             val key = preferences.getString(pendingKey, null) ?: return false
             return preferences.edit()
                 .putString(preferenceKeyFor(host), key)
+                .putBoolean(verifiedPreferenceKey(host), true)
                 .remove(pendingKey)
                 .commit()
         }
@@ -116,6 +123,9 @@ class SshHostKeyRepository(context: Context) : HostKeyRepository {
 
         private fun preferenceKeyFor(host: String): String =
             "host_" + Base64.encodeToString(host.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
+
+        private fun verifiedPreferenceKey(host: String): String =
+            "verified_" + Base64.encodeToString(host.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
     }
 }
 
