@@ -451,7 +451,7 @@ private fun HomeScreen(
                     shape = RoundedCornerShape(13.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -515,12 +515,16 @@ private fun HomeScreen(
             } else {
                 filteredServers.take(60).forEach { item ->
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            serverActionStatus = runCatching { ServerCatalogStore.useServer(context, item) }
+                                .getOrElse { "Could not select server: ${it.message ?: "unsupported entry"}" }
+                            reloadProfiles()
+                        },
                         colors = CardDefaults.cardColors(containerColor = Color(0x80121216)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(11.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
@@ -550,7 +554,14 @@ private fun HomeScreen(
             }
         }
 
-        var selectedPayloadName by rememberSaveable { mutableStateOf("Default HTTP CONNECT") }
+        val savedPayload = SshConfigStore.read(context).payload
+        var selectedPayloadName by rememberSaveable {
+            mutableStateOf(
+                payloadTemplates.firstOrNull { it.second == savedPayload }?.first
+                    ?: mobivpnPayloads.firstOrNull { it.payloadTemplate == savedPayload }?.let { it.payloadName.ifBlank { it.name } }
+                    ?: if (savedPayload == SshConfigStore.DEFAULT_PAYLOAD) "Default HTTP CONNECT" else "Custom payload"
+            )
+        }
         var configListExpanded by rememberSaveable { mutableStateOf(false) }
         SectionCard("CONFIG LIST") {
             Row(
@@ -614,24 +625,30 @@ private fun HomeScreen(
                     }
                 }
             }
+            if (mobivpnXrayItems.isNotEmpty()) {
+                Text("XRAY CONFIGS", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
             mobivpnXrayItems.forEach { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        serverActionStatus = runCatching { ServerCatalogStore.useServer(context, item) }
+                            .getOrElse { "Could not import config: ${it.message ?: "unsupported entry"}" }
+                        reloadProfiles()
+                    },
+                    colors = CardDefaults.cardColors(containerColor = Color(0x80121216)),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Xray • ${item.protocol}", fontSize = 10.sp, color = Color.LightGray)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(item.protocol, fontSize = 10.sp, color = Color.LightGray)
+                        }
+                        Text("IMPORT", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(
-                        onClick = {
-                            serverActionStatus = runCatching { ServerCatalogStore.useServer(context, item) }
-                                .getOrElse { "Could not import config: ${it.message ?: "unsupported entry"}" }
-                            reloadProfiles()
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) { Text("IMPORT", fontSize = 9.sp) }
                 }
             }
             if (payloadTemplates.isEmpty() && mobivpnPayloads.isEmpty() && mobivpnXrayItems.isEmpty()) {
