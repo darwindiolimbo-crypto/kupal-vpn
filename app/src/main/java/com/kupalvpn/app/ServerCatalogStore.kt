@@ -78,7 +78,15 @@ object ServerCatalogStore {
                 throw IllegalStateException("$apiError: $detail")
             }
             val result=parse(body,System.currentTimeMillis())
-            context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(BODY,body).putLong(FETCHED,result.fetchedAt).apply()
+            require(result.items.isNotEmpty()) {
+                "Server catalogue returned no supported entries; the existing cached list was preserved."
+            }
+            val saved = context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+                .edit()
+                .putString(BODY,body)
+                .putLong(FETCHED,result.fetchedAt)
+                .commit()
+            check(saved) { "Unable to save the refreshed server catalogue; the previous cache was preserved." }
             result
         } catch(e:Exception) {
             throw IllegalStateException("MobiVPN server update failed: ${e.message ?: e.javaClass.simpleName}",e)
