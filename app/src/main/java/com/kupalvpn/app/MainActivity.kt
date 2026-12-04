@@ -828,6 +828,24 @@ private fun ConfigScreen(padding: PaddingValues) {
     var pendingHostKeys by remember(profileId) { mutableStateOf(SshHostKeyRepository.pendingHostKeys(context)) }
     var jsonText by rememberSaveable(profileId) { mutableStateOf(LocalStore.readJson(context)) }
     var validation by rememberSaveable(profileId) { mutableStateOf("Configuration not validated") }
+    // Guided manual Xray/V2Ray profile builder.
+    var manualName by rememberSaveable(profileId) { mutableStateOf("My server") }
+    var manualProtocol by rememberSaveable(profileId) { mutableStateOf("VLESS") }
+    var manualHost by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualPort by rememberSaveable(profileId) { mutableStateOf("443") }
+    var manualIdentity by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualPassword by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualMethod by rememberSaveable(profileId) { mutableStateOf("chacha20-ietf-poly1305") }
+    var manualNetwork by rememberSaveable(profileId) { mutableStateOf("tcp") }
+    var manualSecurity by rememberSaveable(profileId) { mutableStateOf("tls") }
+    var manualFlow by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualSni by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualFingerprint by rememberSaveable(profileId) { mutableStateOf("chrome") }
+    var manualPublicKey by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualShortId by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualPath by rememberSaveable(profileId) { mutableStateOf("/") }
+    var manualTransportHost by rememberSaveable(profileId) { mutableStateOf("") }
+    var manualGrpcService by rememberSaveable(profileId) { mutableStateOf("") }
     val privateKeyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
@@ -894,6 +912,7 @@ private fun ConfigScreen(padding: PaddingValues) {
                 }
             }
             SectionCard("SSH server") {
+                Text("Manual SSH account setup: enter the host, port, username, and password or import a private key. Use only credentials and servers supplied by your VPN/SSH provider.", color = Color.LightGray, fontSize = 11.sp)
                 
                 OutlinedTextField(sshHost, { sshHost = it }, modifier = Modifier.fillMaxWidth(), label = { Text("SSH server / host") }, singleLine = true)
                 OutlinedTextField(sshPort, { sshPort = it.filter(Char::isDigit).take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text("SSH port") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -996,7 +1015,130 @@ private fun ConfigScreen(padding: PaddingValues) {
             ) { Text("Save SSH configuration") }
             if (saveMessage.isNotBlank()) Text(saveMessage, color = if (saveMessage.contains("saved")) Green else Color(0xFFFFD27A), fontSize = 12.sp)
         } else {
-            Text("Xray configuration", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Xray / V2Ray configuration", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            SectionCard("Manual server setup") {
+                Text("Create a server profile by entering the details from your provider. This builds a native Xray configuration; it does not create server credentials.", color = Color.LightGray, fontSize = 11.sp)
+                OutlinedTextField(manualName, { manualName = it }, Modifier.fillMaxWidth(), label = { Text("Profile name") }, singleLine = true)
+                Text("Protocol", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("VLESS", "VMess", "Trojan", "Shadowsocks").forEach { item ->
+                        if (manualProtocol == item) Button(onClick = {}, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 7.dp)) { Text(item, fontSize = 9.sp) }
+                        else OutlinedButton(onClick = { manualProtocol = item }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 7.dp)) { Text(item, fontSize = 9.sp) }
+                    }
+                }
+                OutlinedTextField(manualHost, { manualHost = it }, Modifier.fillMaxWidth(), label = { Text("Server address / IP") }, singleLine = true)
+                OutlinedTextField(manualPort, { manualPort = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Server port") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                when (manualProtocol) {
+                    "VLESS", "VMess" -> {
+                        OutlinedTextField(manualIdentity, { manualIdentity = it }, Modifier.fillMaxWidth(), label = { Text("User ID / UUID") }, singleLine = true)
+                        if (manualProtocol == "VLESS") OutlinedTextField(manualFlow, { manualFlow = it }, Modifier.fillMaxWidth(), label = { Text("Flow (optional, e.g. xtls-rprx-vision)") }, singleLine = true)
+                    }
+                    "Trojan" -> OutlinedTextField(manualPassword, { manualPassword = it }, Modifier.fillMaxWidth(), label = { Text("Trojan password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    "Shadowsocks" -> {
+                        OutlinedTextField(manualMethod, { manualMethod = it }, Modifier.fillMaxWidth(), label = { Text("Encryption method") }, singleLine = true)
+                        OutlinedTextField(manualPassword, { manualPassword = it }, Modifier.fillMaxWidth(), label = { Text("Shadowsocks password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    }
+                }
+                Text("Transport", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("tcp", "ws", "grpc").forEach { item ->
+                        if (manualNetwork == item) Button(onClick = {}, modifier = Modifier.weight(1f)) { Text(item.uppercase()) }
+                        else OutlinedButton(onClick = { manualNetwork = item }, modifier = Modifier.weight(1f)) { Text(item.uppercase()) }
+                    }
+                }
+                if (manualNetwork == "ws") {
+                    OutlinedTextField(manualPath, { manualPath = it }, Modifier.fillMaxWidth(), label = { Text("WebSocket path") }, singleLine = true)
+                    OutlinedTextField(manualTransportHost, { manualTransportHost = it }, Modifier.fillMaxWidth(), label = { Text("WebSocket Host header (optional)") }, singleLine = true)
+                } else if (manualNetwork == "grpc") {
+                    OutlinedTextField(manualGrpcService, { manualGrpcService = it }, Modifier.fillMaxWidth(), label = { Text("gRPC service name") }, singleLine = true)
+                }
+                Text("Security", color = Color.LightGray, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("none", "tls", "reality").forEach { item ->
+                        if (manualSecurity == item) Button(onClick = {}, modifier = Modifier.weight(1f)) { Text(item.uppercase()) }
+                        else OutlinedButton(onClick = { manualSecurity = item }, modifier = Modifier.weight(1f)) { Text(item.uppercase()) }
+                    }
+                }
+                if (manualSecurity == "tls" || manualSecurity == "reality") {
+                    OutlinedTextField(manualSni, { manualSni = it }, Modifier.fillMaxWidth(), label = { Text("SNI / server name") }, singleLine = true)
+                    OutlinedTextField(manualFingerprint, { manualFingerprint = it }, Modifier.fillMaxWidth(), label = { Text("TLS fingerprint (default chrome)") }, singleLine = true)
+                }
+                if (manualSecurity == "reality") {
+                    OutlinedTextField(manualPublicKey, { manualPublicKey = it }, Modifier.fillMaxWidth(), label = { Text("REALITY public key (pbk)") }, singleLine = true)
+                    OutlinedTextField(manualShortId, { manualShortId = it }, Modifier.fillMaxWidth(), label = { Text("REALITY short ID (sid)") }, singleLine = true)
+                }
+                Button(onClick = {
+                    try {
+                        val host = manualHost.trim()
+                        val port = manualPort.toIntOrNull() ?: 0
+                        require(host.isNotBlank()) { "Server address is required." }
+                        require(port in 1..65535) { "Server port must be 1-65535." }
+                        val server = org.json.JSONObject().put("address", host).put("port", port)
+                        val outbound = org.json.JSONObject().put("tag", "proxy").put("protocol", manualProtocol.lowercase())
+                        val settings = org.json.JSONObject()
+                        when (manualProtocol) {
+                            "VLESS", "VMess" -> {
+                                val id = manualIdentity.trim()
+                                require(id.isNotBlank()) { "User ID / UUID is required." }
+                                val user = org.json.JSONObject().put("id", id)
+                                if (manualProtocol == "VLESS") {
+                                    user.put("encryption", "none")
+                                    if (manualFlow.isNotBlank()) user.put("flow", manualFlow.trim())
+                                } else user.put("alterId", 0).put("security", "auto")
+                                server.put("users", org.json.JSONArray().put(user))
+                                settings.put("vnext", org.json.JSONArray().put(server))
+                            }
+                            "Trojan" -> {
+                                require(manualPassword.isNotBlank()) { "Trojan password is required." }
+                                server.put("password", manualPassword)
+                                settings.put("servers", org.json.JSONArray().put(server))
+                            }
+                            "Shadowsocks" -> {
+                                require(manualPassword.isNotBlank()) { "Shadowsocks password is required." }
+                                require(manualMethod.isNotBlank()) { "Shadowsocks encryption method is required." }
+                                server.put("method", manualMethod.trim()).put("password", manualPassword)
+                                settings.put("servers", org.json.JSONArray().put(server))
+                            }
+                        }
+                        outbound.put("settings", settings)
+                        val stream = org.json.JSONObject().put("network", manualNetwork).put("security", manualSecurity)
+                        when (manualNetwork) {
+                            "ws" -> {
+                                val ws = org.json.JSONObject().put("path", manualPath.ifBlank { "/" })
+                                if (manualTransportHost.isNotBlank()) ws.put("headers", org.json.JSONObject().put("Host", manualTransportHost.trim()))
+                                stream.put("wsSettings", ws)
+                            }
+                            "grpc" -> stream.put("grpcSettings", org.json.JSONObject().put("serviceName", manualGrpcService.trim()))
+                        }
+                        when (manualSecurity) {
+                            "tls" -> {
+                                require(manualSni.isNotBlank()) { "SNI / server name is required for TLS." }
+                                stream.put("tlsSettings", org.json.JSONObject().put("serverName", manualSni.trim()).put("fingerprint", manualFingerprint.ifBlank { "chrome" }))
+                            }
+                            "reality" -> {
+                                require(manualSni.isNotBlank()) { "SNI / server name is required for REALITY." }
+                                require(manualPublicKey.isNotBlank()) { "REALITY public key is required." }
+                                stream.put("realitySettings", org.json.JSONObject().put("serverName", manualSni.trim()).put("fingerprint", manualFingerprint.ifBlank { "chrome" }).put("publicKey", manualPublicKey.trim()).put("shortId", manualShortId.trim()))
+                            }
+                        }
+                        outbound.put("streamSettings", stream)
+                        val generated = org.json.JSONObject().put("log", org.json.JSONObject().put("loglevel", "warning")).put("inbounds", org.json.JSONArray()).put("outbounds", org.json.JSONArray().put(outbound)).toString(2)
+                        XrayConfigValidator.validate(generated)
+                        jsonText = generated
+                        LocalStore.writeJson(context, generated)
+                        TunnelModeStore.saveMode(context, TunnelModeStore.MODE_XRAY)
+                        tunnelMode = TunnelModeStore.MODE_XRAY
+                        validation = "Valid ${manualProtocol} profile generated and saved."
+                        saveMessage = "${manualName.ifBlank { "Manual server" }} saved as the active Xray configuration."
+                    } catch (error: Exception) {
+                        validation = error.message ?: "Could not build this server profile."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Build and save ${manualProtocol} profile") }
+                Text("Use the exact values from your provider. REALITY requires matching SNI, public key and short ID; do not guess security or transport values.", color = Color(0xFFFFD27A), fontSize = 11.sp)
+                if (validation.isNotBlank()) Text(validation, color = if (validation.startsWith("Valid")) Green else Color(0xFFFFD27A), fontSize = 11.sp)
+            }
+            Text("Advanced: edit raw Xray JSON", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+
             
             OutlinedTextField(
                 value = jsonText,
